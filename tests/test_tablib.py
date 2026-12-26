@@ -229,6 +229,32 @@ class TablibTestCase(BaseTestCase):
             ['JA', 'GW', 'TJ', 'SO', 'OS', 'AD']
         )
 
+    def test_insert_callable_column_in_the_middle(self):
+        dataset = tablib.Dataset(('Alice', 2), headers=['name', 'quantity'])
+        dataset.insert_col(1, lambda row: len(row[0]), header='name_length')
+        dataset.append(('Bob', 9))
+
+        self.assertEqual(dataset.headers, ['name', 'name_length', 'quantity'])
+        self.assertEqual(dataset[:], [('Alice', 5, 2), ('Bob', 3, 9)])
+
+    def test_insert_callable_column_before_an_existing_callable(self):
+        dataset = tablib.Dataset(('Alice', 2), headers=['name', 'quantity'])
+        dataset.append_col(lambda row: row[1] * 2, header='double')
+        dataset.insert_col(-1, lambda row: row[-1] + 1, header='double_plus_one')
+        dataset.append(('Bob', 3))
+
+        self.assertEqual(dataset.headers, ['name', 'quantity', 'double_plus_one', 'double'])
+        self.assertEqual(dataset[:], [('Alice', 2, 5, 4), ('Bob', 3, 7, 6)])
+
+    def test_insert_static_column_before_an_existing_callable(self):
+        dataset = tablib.Dataset(('Alice', 2), headers=['name', 'quantity'])
+        dataset.append_col(lambda row: len(row[0]), header='name_length')
+        dataset.insert_col(1, ['pear'], header='product')
+        dataset.append(('Bob', 'plum', 9))
+
+        self.assertEqual(dataset.headers, ['name', 'product', 'quantity', 'name_length'])
+        self.assertEqual(dataset[:], [('Alice', 'pear', 2, 5), ('Bob', 'plum', 9, 3)])
+
     def test_header_slicing(self):
         """Verify slicing by headers."""
 

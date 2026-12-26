@@ -460,9 +460,13 @@ class Dataset:
 
         self._validate(row)
         if len(row) < self.width:
+            row = list(row)
+            pending = set(self._dynamic_columns)
             for pos, func in self._dynamic_columns.items():
-                row = list(row)
-                row.insert(pos, func(row))
+                # Callbacks run in registration order, so earlier slots may
+                # still be missing when a later column's value is calculated.
+                row.insert(pos - sum(other < pos for other in pending), func(row))
+                pending.remove(pos)
         self._data.insert(index, Row(row, tags=tags))
 
     def rpush(self, row, tags=()):
@@ -548,13 +552,14 @@ class Dataset:
         if col is None:
             col = []
 
-        # Callable Columns...
-        if callable(col):
-            self._dynamic_columns[self.width] = col
-            col = list(map(col, self._data))
+        col_func = col if callable(col) else None
+        if col_func is not None:
+            col = list(map(col_func, self._data))
 
         col = self._clean_col(col)
         self._validate(col=col)
+        # Use the same negative-index and clamping rules as list.insert().
+        position = slice(index, index).indices(self.width)[0]
 
         if self.headers:
             # pop the first item off, add to headers
@@ -575,6 +580,12 @@ class Dataset:
                 self._data[i] = row
         else:
             self._data = [Row([row]) for row in col]
+
+        self._dynamic_columns = {
+            pos + (pos >= position): func for pos, func in self._dynamic_columns.items()
+        }
+        if col_func is not None:
+            self._dynamic_columns[position] = col_func
 
     def rpush_col(self, col, header=None):
         """Adds a column to the end of the :class:`Dataset`.
